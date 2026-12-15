@@ -3,6 +3,7 @@ name: Build Unsigned iMessage IPA
 on:
   push:
     branches: [ main ]
+  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -13,17 +14,15 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Install XcodeGen (Fast Binary)
-        run: |
-          curl -L https://github.com -o xcodegen.zip
-          unzip -q xcodegen.zip
-          sudo mv xcodegen/bin/xcodegen /usr/local/bin/xcodegen
+      - name: Install XcodeGen
+        run: brew install xcodegen
 
       - name: Generate Xcode Project
         run: xcodegen generate
 
       - name: Build Unsigned App
         run: |
+          set -o pipefail
           xcodebuild -project SpotifyiMessage.xcodeproj \
             -scheme SpotifyiMessage \
             -configuration Release \
@@ -36,8 +35,8 @@ jobs:
       - name: Package into IPA
         run: |
           mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/*.app Payload/
-          zip -r SpotifyiMessage.ipa Payload
+          cp -r build/Build/Products/Release-iphoneos/SpotifyiMessage.app Payload/
+          zip -qr SpotifyiMessage.ipa Payload
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
