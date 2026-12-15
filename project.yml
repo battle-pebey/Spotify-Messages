@@ -1,0 +1,22 @@
+name: SpotifyiMessage
+options:
+  bundleIdPrefix: com.custom.spotifyimessage
+targets:
+  SpotifyiMessage:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.custom.spotifyimessage
+    dependencies:
+      - target: MessagesExtension
+
+  MessagesExtension:
+    type: app-extension.messages
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: MessagesExtension
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.custom.spotifyimessage.MessagesExtension
+      INFOPLIST_FILE: MessagesExtension/Info.plist
