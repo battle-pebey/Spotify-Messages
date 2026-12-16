@@ -48,6 +48,11 @@ jobs:
               /usr/libexec/PlistBuddy -c 'Print :NSExtension' $x/Info.plist | tr '\n' ' '
               echo
             done
+            echo "icons-ext: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIcons' $APP/PlugIns/MessagesExtension.appex/Info.plist 2>&1 | tr '\n' ' ')"
+            echo "icons-ext-ipad: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIcons~ipad' $APP/PlugIns/MessagesExtension.appex/Info.plist 2>&1 | tr '\n' ' ')"
+            echo "icons-app: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIcons' $APP/Info.plist 2>&1 | tr '\n' ' ')"
+            echo "car-ext: $(ls $APP/PlugIns/MessagesExtension.appex | grep -i -e car -e icon | tr '\n' ' ')"
+            echo "car-app: $(ls $APP | grep -i -e car -e icon | tr '\n' ' ')"
             echo "top-level: $(ls $APP | tr '\n' ' ')"
             echo "plugins: $(ls $APP/PlugIns 2>&1 | tr '\n' ' ')"
             echo "watchkit/other: $(find $APP -name Info.plist | tr '\n' ' ')"

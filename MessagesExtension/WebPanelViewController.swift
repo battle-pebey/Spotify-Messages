@@ -162,6 +162,13 @@ final class WebPanelViewController: UIViewController, WKNavigationDelegate, WKUI
         return button
     }
 
+    /// A little room at the left and right ends so buttons aren't squeezed against the screen corners.
+    private func edgeSpace() -> UIBarButtonItem {
+        let space = UIBarButtonItem(barButtonSystemItem: .fixedSpace, target: nil, action: nil)
+        space.width = 10
+        return space
+    }
+
     private func flex() -> UIBarButtonItem {
         return UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
     }
@@ -178,8 +185,8 @@ final class WebPanelViewController: UIViewController, WKNavigationDelegate, WKUI
             sendItem = makeItem("square.and.arrow.up", "Send page to chat", #selector(sendToChat))
             let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: makeMoreMenu())
             more.accessibilityLabel = "More"
-            toolbar.setItems([backItem, flex(), forwardItem, flex(), bookmarks, flex(), spotify, flex(),
-                              games, flex(), sendItem, flex(), more], animated: false)
+            toolbar.setItems([edgeSpace(), backItem, flex(), forwardItem, flex(), bookmarks, flex(), spotify, flex(),
+                              games, flex(), sendItem, flex(), more, edgeSpace()], animated: false)
 
         case .spotify:
             let home = makeItem("house.fill", "Spotify home", #selector(spotifyHomeTapped))
@@ -188,8 +195,8 @@ final class WebPanelViewController: UIViewController, WKNavigationDelegate, WKUI
             playHereItem = makeItem("play.circle", "Play here in Messages", #selector(playHere))
             let app = makeItem("arrow.up.right.square", "Open in Spotify app", #selector(openInSpotifyApp))
             sendItem = makeItem("paperplane.fill", "Send to chat", #selector(sendToChat))
-            toolbar.setItems([backItem, flex(), home, flex(), search, flex(), library, flex(),
-                              playHereItem, flex(), app, flex(), sendItem], animated: false)
+            toolbar.setItems([edgeSpace(), backItem, flex(), home, flex(), search, flex(), library, flex(),
+                              playHereItem, flex(), app, flex(), sendItem, edgeSpace()], animated: false)
         }
 
         toolbar.tintColor = spotifyGreen
