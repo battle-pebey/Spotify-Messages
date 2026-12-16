@@ -18,6 +18,10 @@ final class WebPanelViewController: UIViewController, WKNavigationDelegate, WKUI
     private let background = UIColor(red: 0.07, green: 0.07, blue: 0.07, alpha: 1)
 
     private var webView: WKWebView!
+    private let webContainer = UIView()
+    private var tabs: [BrowserTab] = []
+    private var currentTab = 0
+    private var toolbarMinWidth: CGFloat = 7 * 62 + 20
     private let topBar = UIView()
     private let addressField = UITextField()
     private let toolbar = UIToolbar()
@@ -55,7 +59,7 @@ final class WebPanelViewController: UIViewController, WKNavigationDelegate, WKUI
         setUpObservers()
 
         switch mode {
-        case .browser: loadStartPage()
+        case .browser: loadTab(tabs[currentTab])
         case .spotify: webView.load(URLRequest(url: spotifyHome))
         }
         updateChrome()
@@ -73,6 +77,20 @@ final class WebPanelViewController: UIViewController, WKNavigationDelegate, WKUI
     // MARK: Setup
 
     private func setUpWebView() {
+        if mode == .browser {
+            let saved = BrowserTabStore.load()
+            tabs = saved.urls.map { BrowserTab(savedURL: $0) }
+            if tabs.isEmpty { tabs = [BrowserTab(savedURL: "")] }
+            currentTab = min(max(saved.index, 0), tabs.count - 1)
+        } else {
+            tabs = [BrowserTab(savedURL: "")]
+            currentTab = 0
+        }
+        webView = makeWebView()
+        tabs[currentTab].webView = webView
+    }
+
+    private func makeWebView() -> WKWebView {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         config.allowsAirPlayForMediaPlayback = true
@@ -90,17 +108,125 @@ final class WebPanelViewController: UIViewController, WKNavigationDelegate, WKUI
             config.userContentController.addUserScript(script)
         }
 
-        webView = WKWebView(frame: .zero, configuration: config)
-        webView.navigationDelegate = self
-        webView.uiDelegate = self
-        webView.allowsBackForwardNavigationGestures = true
-        webView.isOpaque = false
-        webView.backgroundColor = background
-        webView.scrollView.backgroundColor = background
-        if mode == .spotify {
-            webView.customUserAgent = WebPanelViewController.desktopUserAgent
+        let web = WKWebView(frame: .zero, configuration: config)
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        web.allowsBackForwardNavigationGestures = true
+        web.isOpaque = false
+        web.backgroundColor = background
+        web.scrollView.backgroundColor = background
+        if mode == .spotify || desktopSite {
+            web.customUserAgent = WebPanelViewController.desktopUserAgent
+        }
+        return web
+    }
+
+    // MARK: Tabs
+
+    private func installWebView() {
+        webContainer.subviews.forEach { $0.removeFromSuperview() }
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        webContainer.addSubview(webView)
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: webContainer.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: webContainer.bottomAnchor),
+            webView.leadingAnchor.constraint(equalTo: webContainer.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: webContainer.trailingAnchor)
+        ])
+    }
+
+    /// Loads a tab's saved page (or the start page) into the current web view.
+    private func loadTab(_ tab: BrowserTab) {
+        if let url = URL(string: tab.savedURL), !tab.savedURL.isEmpty,
+           url.scheme == "http" || url.scheme == "https" {
+            webView.load(URLRequest(url: url))
+        } else {
+            loadStartPage()
         }
     }
+
+    private func activateTab(_ index: Int) {
+        guard tabs.indices.contains(index) else { return }
+        view.endEditing(true)
+        currentTab = index
+        var needsLoad = false
+        if tabs[index].webView == nil {
+            tabs[index].webView = makeWebView()
+            needsLoad = true
+        }
+        webView = tabs[index].webView
+        installWebView()
+        setUpObservers()
+        if needsLoad { loadTab(tabs[index]) }
+        progressView.isHidden = !webView.isLoading
+        updateChrome()
+        saveTabs()
+    }
+
+    private func newTab() {
+        tabs.append(BrowserTab(savedURL: ""))
+        activateTab(tabs.count - 1)
+    }
+
+    private func closeTab(_ index: Int) {
+        guard tabs.indices.contains(index) else { return }
+        let closing = tabs.remove(at: index)
+        closing.webView?.stopLoading()
+        closing.webView?.navigationDelegate = nil
+        closing.webView?.uiDelegate = nil
+        if tabs.isEmpty { tabs = [BrowserTab(savedURL: "")] }
+        if index < currentTab {
+            currentTab -= 1
+            saveTabs()
+        } else if index == currentTab {
+            activateTab(min(index, tabs.count - 1))
+        } else {
+            saveTabs()
+        }
+    }
+
+    private func tabEntries() -> [TabSwitcherViewController.Entry] {
+        return tabs.map { tab -> TabSwitcherViewController.Entry in
+            let url = tab.webView?.url
+            let isWeb = url?.scheme == "http" || url?.scheme == "https"
+            let saved = URL(string: tab.savedURL)
+            if tab.webView != nil {
+                guard isWeb, let url = url else { return .init(title: "Start page", subtitle: "") }
+                let title = tab.webView?.title ?? ""
+                return .init(title: title.isEmpty ? (url.host ?? url.absoluteString) : title, subtitle: url.host ?? "")
+            }
+            if let saved = saved, !tab.savedURL.isEmpty {
+                return .init(title: saved.host ?? tab.savedURL, subtitle: saved.host ?? "")
+            }
+            return .init(title: "Start page", subtitle: "")
+        }
+    }
+
+    private func saveTabs() {
+        guard mode == .browser else { return }
+        let urls = tabs.map { tab -> String in
+            guard let web = tab.webView else { return tab.savedURL }
+            if let url = web.url, url.scheme == "http" || url.scheme == "https" { return url.absoluteString }
+            return ""
+        }
+        BrowserTabStore.save(urls: urls, index: currentTab)
+    }
+
+    @objc private func showTabs() {
+        let controller = TabSwitcherViewController(entries: tabEntries(), current: currentTab)
+        controller.onSelect = { [weak self] index in self?.activateTab(index) }
+        controller.onNew = { [weak self] in self?.newTab() }
+        controller.onClose = { [weak self] index in
+            guard let self = self else { return ([], 0) }
+            self.closeTab(index)
+            return (self.tabEntries(), self.currentTab)
+        }
+        let nav = UINavigationController(rootViewController: controller)
+        nav.overrideUserInterfaceStyle = .dark
+        present(nav, animated: true)
+    }
+
+    @objc private func newTabTapped() { newTab() }
 
     private func setUpTopBar() {
         topBar.backgroundColor = background
@@ -186,8 +312,12 @@ final class WebPanelViewController: UIViewController, WKNavigationDelegate, WKUI
             sendItem = makeItem("square.and.arrow.up", "Send page to chat", #selector(sendToChat))
             let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: makeMoreMenu())
             more.accessibilityLabel = "More"
-            toolbar.setItems([edgeSpace(), backItem, flex(), forwardItem, flex(), bookmarks, flex(), spotify, flex(),
-                              games, flex(), sendItem, flex(), more, edgeSpace()], animated: false)
+            let tabsButton = makeItem("square.on.square", "Tabs", #selector(showTabs))
+            let plus = makeItem("plus", "New tab", #selector(newTabTapped))
+            toolbarMinWidth = 9 * 62 + 20
+            toolbar.setItems([edgeSpace(), backItem, flex(), forwardItem, flex(), tabsButton, flex(), plus, flex(),
+                              bookmarks, flex(), spotify, flex(), games, flex(), sendItem, flex(), more,
+                              edgeSpace()], animated: false)
 
         case .spotify:
             let home = makeItem("house.fill", "Spotify home", #selector(spotifyHomeTapped))
@@ -237,7 +367,7 @@ final class WebPanelViewController: UIViewController, WKNavigationDelegate, WKUI
         progressView.trackTintColor = .clear
         progressView.isHidden = true
 
-        [topBar, webView, toolbarScroll, progressView].forEach {
+        [topBar, webContainer, toolbarScroll, progressView].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview($0)
         }
@@ -253,16 +383,18 @@ final class WebPanelViewController: UIViewController, WKNavigationDelegate, WKUI
             progressView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             progressView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
-            webView.topAnchor.constraint(equalTo: topBar.bottomAnchor),
-            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            webView.bottomAnchor.constraint(equalTo: toolbarScroll.topAnchor),
+            webContainer.topAnchor.constraint(equalTo: topBar.bottomAnchor),
+            webContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            webContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            webContainer.bottomAnchor.constraint(equalTo: toolbarScroll.topAnchor),
 
             toolbarScroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             toolbarScroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             toolbarScroll.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
             toolbarScroll.heightAnchor.constraint(equalToConstant: 49)
         ])
+
+        installWebView()
 
         // The bottom bar scrolls sideways, so every button can be reached on a small screen.
         toolbarScroll.showsHorizontalScrollIndicator = false
@@ -280,12 +412,13 @@ final class WebPanelViewController: UIViewController, WKNavigationDelegate, WKUI
             toolbar.trailingAnchor.constraint(equalTo: toolbarScroll.contentLayoutGuide.trailingAnchor),
             toolbar.heightAnchor.constraint(equalTo: toolbarScroll.frameLayoutGuide.heightAnchor),
             toolbar.widthAnchor.constraint(greaterThanOrEqualTo: toolbarScroll.frameLayoutGuide.widthAnchor),
-            toolbar.widthAnchor.constraint(greaterThanOrEqualToConstant: 7 * 62 + 20),
+            toolbar.widthAnchor.constraint(greaterThanOrEqualToConstant: toolbarMinWidth),
             fitWidth
         ])
     }
 
     private func setUpObservers() {
+        observations.forEach { $0.invalidate() }
         observations = [
             webView.observe(\.estimatedProgress, options: [.new]) { [weak self] webView, _ in
                 self?.progressView.setProgress(Float(webView.estimatedProgress), animated: true)
@@ -295,7 +428,10 @@ final class WebPanelViewController: UIViewController, WKNavigationDelegate, WKUI
                 self.progressView.isHidden = !webView.isLoading
                 if !webView.isLoading { self.progressView.setProgress(0, animated: false) }
             },
-            webView.observe(\.url, options: [.new]) { [weak self] _, _ in self?.updateChrome() },
+            webView.observe(\.url, options: [.new]) { [weak self] _, _ in
+                self?.updateChrome()
+                self?.saveTabs()
+            },
             webView.observe(\.canGoBack, options: [.new]) { [weak self] _, _ in self?.updateChrome() },
             webView.observe(\.canGoForward, options: [.new]) { [weak self] _, _ in self?.updateChrome() }
         ]
@@ -580,14 +716,14 @@ final class WebPanelViewController: UIViewController, WKNavigationDelegate, WKUI
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        showOfflinePage(for: error)
+        showOfflinePage(for: error, in: webView)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        showOfflinePage(for: error)
+        showOfflinePage(for: error, in: webView)
     }
 
-    private func showOfflinePage(for error: Error) {
+    private func showOfflinePage(for error: Error, in webView: WKWebView) {
         let nsError = error as NSError
         // Ignore normal cancellations (for example when a redirect is blocked).
         if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled { return }
@@ -615,5 +751,30 @@ final class WebPanelViewController: UIViewController, WKNavigationDelegate, WKUI
             webView.load(navigationAction.request)
         }
         return nil
+    }
+}
+
+
+// MARK: - Tab model
+
+final class BrowserTab {
+    var webView: WKWebView?
+    var savedURL: String
+    init(savedURL: String) { self.savedURL = savedURL }
+}
+
+enum BrowserTabStore {
+    private static let urlsKey = "savedTabURLs"
+    private static let indexKey = "savedTabIndex"
+
+    static func load() -> (urls: [String], index: Int) {
+        let defaults = UserDefaults.standard
+        return (defaults.stringArray(forKey: urlsKey) ?? [], defaults.integer(forKey: indexKey))
+    }
+
+    static func save(urls: [String], index: Int) {
+        let defaults = UserDefaults.standard
+        defaults.set(urls, forKey: urlsKey)
+        defaults.set(index, forKey: indexKey)
     }
 }
