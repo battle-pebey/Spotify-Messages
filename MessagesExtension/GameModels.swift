@@ -11,6 +11,11 @@ enum GameKind: String, CaseIterable {
     case pig = "pig"
     case memory = "mem"
     case mancala = "man"
+    case checkers = "chk"
+    case dotsBoxes = "dab"
+    case darts = "drt"
+    case basketball = "bsk"
+    case filler = "fil"
 
     var title: String {
         switch self {
@@ -23,6 +28,11 @@ enum GameKind: String, CaseIterable {
         case .pig: return "Pig"
         case .memory: return "Memory Match"
         case .mancala: return "Mancala"
+        case .checkers: return "Checkers"
+        case .dotsBoxes: return "Dots and Boxes"
+        case .darts: return "Darts"
+        case .basketball: return "Basketball"
+        case .filler: return "Filler"
         }
     }
 
@@ -37,6 +47,11 @@ enum GameKind: String, CaseIterable {
         case .pig: return "Roll the dice, race to 50 points"
         case .memory: return "Find the most matching pairs"
         case .mancala: return "Sow seeds and fill your store"
+        case .checkers: return "Jump your friend's pieces"
+        case .dotsBoxes: return "Draw lines and close the most boxes"
+        case .darts: return "Throw 3 darts, highest score wins"
+        case .basketball: return "Time your 5 shots, highest score wins"
+        case .filler: return "Grow your color and take over the board"
         }
     }
 
@@ -51,6 +66,11 @@ enum GameKind: String, CaseIterable {
         case .pig: return "die.face.5.fill"
         case .memory: return "square.grid.2x2.fill"
         case .mancala: return "circle.hexagongrid.fill"
+        case .checkers: return "checkerboard.rectangle"
+        case .dotsBoxes: return "square.grid.3x3"
+        case .darts: return "target"
+        case .basketball: return "basketball.fill"
+        case .filler: return "paintpalette.fill"
         }
     }
 
@@ -65,13 +85,18 @@ enum GameKind: String, CaseIterable {
         case .pig: return "🎲"
         case .memory: return "🧠"
         case .mancala: return "🟤"
+        case .checkers: return "👑"
+        case .dotsBoxes: return "🔲"
+        case .darts: return "🎯"
+        case .basketball: return "🏀"
+        case .filler: return "🎨"
         }
     }
 
     /// Games played by tapping squares on a board.
     var isGrid: Bool {
         switch self {
-        case .ticTacToe, .connectFour, .gomoku, .reversi: return true
+        case .ticTacToe, .connectFour, .gomoku, .reversi, .checkers, .filler: return true
         default: return false
         }
     }
@@ -82,6 +107,8 @@ enum GameKind: String, CaseIterable {
         case .connectFour: return 6
         case .gomoku: return 9
         case .reversi: return 8
+        case .checkers: return 8
+        case .filler: return 8
         default: return 0
         }
     }
@@ -92,6 +119,8 @@ enum GameKind: String, CaseIterable {
         case .connectFour: return 7
         case .gomoku: return 9
         case .reversi: return 8
+        case .checkers: return 8
+        case .filler: return 7
         default: return 0
         }
     }
@@ -109,6 +138,7 @@ enum GameKind: String, CaseIterable {
         switch self {
         case .memory: return 16
         case .mancala: return 14
+        case .dotsBoxes: return 40
         default: return rows * cols
         }
     }
@@ -116,6 +146,10 @@ enum GameKind: String, CaseIterable {
     var auxCount: Int {
         switch self {
         case .memory: return 16
+        case .checkers: return 1
+        case .dotsBoxes: return 16
+        case .darts, .basketball: return 2
+        case .filler: return 56
         case .rockPaperScissors: return 6
         case .sticks: return 1
         case .pig: return 2
@@ -166,10 +200,29 @@ struct GameState {
             board = cards
         case .mancala:
             board = [4, 4, 4, 4, 4, 4, 0, 4, 4, 4, 4, 4, 4, 0]
+        case .checkers:
+            for row in 0..<8 {
+                for col in 0..<8 where (row + col) % 2 == 1 {
+                    if row < 3 { board[row * 8 + col] = 2 }
+                    if row > 4 { board[row * 8 + col] = 1 }
+                }
+            }
+        case .filler:
+            repeat {
+                board = (0..<56).map { _ in Int.random(in: 1...6) }
+            } while board[49] == board[6]
+            aux[49] = 1                     // player 1 starts bottom left
+            aux[6] = 2                      // player 2 starts top right
         default:
             break
         }
-        return GameState(kind: kind, board: board, aux: aux, creator: creator, turn: 1, winner: 0)
+
+        var state = GameState(kind: kind, board: board, aux: aux, creator: creator, turn: 1, winner: 0)
+        if kind == .filler {
+            state.absorb(1)
+            state.absorb(2)
+        }
+        return state
     }
 
     var other: Int { return turn == 1 ? 2 : 1 }
@@ -423,6 +476,205 @@ struct GameState {
         return true
     }
 
+    // MARK: Checkers
+    // board: 0 empty, 1 and 2 are men, 3 and 4 are kings. aux[0]: a piece that has to keep jumping.
+
+    struct CheckersMove {
+        let from: Int
+        let to: Int
+        let captured: Int?
+    }
+
+    static func checkersOwner(_ value: Int) -> Int {
+        if value == 1 || value == 3 { return 1 }
+        if value == 2 || value == 4 { return 2 }
+        return 0
+    }
+
+    private func checkersDirections(for value: Int) -> [(Int, Int)] {
+        var directions: [(Int, Int)] = []
+        let king = value > 2
+        let player = GameState.checkersOwner(value)
+        if king || player == 1 { directions += [(-1, -1), (-1, 1)] }
+        if king || player == 2 { directions += [(1, -1), (1, 1)] }
+        return directions
+    }
+
+    func checkersSteps(from index: Int) -> [CheckersMove] {
+        guard board.indices.contains(index), board[index] != 0 else { return [] }
+        let row = index / 8
+        let col = index % 8
+        var moves: [CheckersMove] = []
+        for (dr, dc) in checkersDirections(for: board[index]) {
+            let r = row + dr
+            let c = col + dc
+            if r >= 0 && r < 8 && c >= 0 && c < 8 && board[r * 8 + c] == 0 {
+                moves.append(CheckersMove(from: index, to: r * 8 + c, captured: nil))
+            }
+        }
+        return moves
+    }
+
+    func checkersJumps(from index: Int) -> [CheckersMove] {
+        guard board.indices.contains(index), board[index] != 0 else { return [] }
+        let player = GameState.checkersOwner(board[index])
+        let row = index / 8
+        let col = index % 8
+        var moves: [CheckersMove] = []
+        for (dr, dc) in checkersDirections(for: board[index]) {
+            let r1 = row + dr
+            let c1 = col + dc
+            let r2 = row + dr * 2
+            let c2 = col + dc * 2
+            guard r2 >= 0 && r2 < 8 && c2 >= 0 && c2 < 8 else { continue }
+            let middle = board[r1 * 8 + c1]
+            if middle != 0 && GameState.checkersOwner(middle) != player && board[r2 * 8 + c2] == 0 {
+                moves.append(CheckersMove(from: index, to: r2 * 8 + c2, captured: r1 * 8 + c1))
+            }
+        }
+        return moves
+    }
+
+    /// Every move the current player may make. Jumps are required when there are any.
+    func checkersLegalMoves() -> [CheckersMove] {
+        let chain = aux[0]
+        let pieces: [Int] = chain != 0 ? [chain] : board.indices.filter { GameState.checkersOwner(board[$0]) == turn }
+        var jumps: [CheckersMove] = []
+        var steps: [CheckersMove] = []
+        for piece in pieces {
+            jumps += checkersJumps(from: piece)
+            steps += checkersSteps(from: piece)
+        }
+        if !jumps.isEmpty { return jumps }
+        return chain != 0 ? [] : steps
+    }
+
+    mutating func checkersMove(from: Int, to: Int) -> Bool {
+        guard kind == .checkers, winner == 0,
+              let move = checkersLegalMoves().first(where: { $0.from == from && $0.to == to }) else { return false }
+
+        let value = board[from]
+        board[from] = 0
+        board[to] = value
+        if let captured = move.captured { board[captured] = 0 }
+
+        var promoted = false
+        if value == 1 && to / 8 == 0 { board[to] = 3; promoted = true }
+        if value == 2 && to / 8 == 7 { board[to] = 4; promoted = true }
+
+        if move.captured != nil && !promoted && !checkersJumps(from: to).isEmpty {
+            aux[0] = to                     // the same piece must keep jumping
+            return true
+        }
+
+        aux[0] = 0
+        turn = other
+        if checkersLegalMoves().isEmpty {
+            winner = other                  // the other player can't move, so the one who just moved wins
+        }
+        return true
+    }
+
+    // MARK: Dots and Boxes
+    // board: 40 lines (0...19 across, 20...39 down) with who drew them. aux: who closed each of the 16 boxes.
+
+    static func boxEdges(_ box: Int) -> [Int] {
+        let row = box / 4
+        let col = box % 4
+        return [row * 4 + col, (row + 1) * 4 + col, 20 + row * 5 + col, 20 + row * 5 + col + 1]
+    }
+
+    mutating func drawEdge(_ edge: Int) -> Bool {
+        guard kind == .dotsBoxes, winner == 0, board.indices.contains(edge), board[edge] == 0 else { return false }
+        board[edge] = turn
+
+        var claimed = 0
+        for box in 0..<16 where aux[box] == 0 {
+            if GameState.boxEdges(box).allSatisfy({ board[$0] != 0 }) {
+                aux[box] = turn
+                claimed += 1
+            }
+        }
+
+        if !aux.contains(0) {
+            let ones = aux.filter { $0 == 1 }.count
+            let twos = aux.filter { $0 == 2 }.count
+            winner = ones == twos ? 3 : (ones > twos ? 1 : 2)
+        } else if claimed == 0 {
+            turn = other                    // closing a box means you go again
+        }
+        return true
+    }
+
+    // MARK: Darts and Basketball (each person plays alone, then the scores are compared)
+    // aux: [score 1, score 2]
+
+    mutating func submitScore(_ score: Int) -> Bool {
+        guard kind == .darts || kind == .basketball, winner == 0 else { return false }
+        if turn == 1 {
+            aux[0] = score
+            turn = 2
+        } else {
+            aux[1] = score
+            winner = aux[0] == aux[1] ? 3 : (aux[0] > aux[1] ? 1 : 2)
+        }
+        return true
+    }
+
+    // MARK: Filler
+    // board: a color 1...6 in each of 56 cells (7 across, 8 down). aux: who owns each cell.
+
+    static let fillerColors: [UIColor] = [.systemRed, .systemOrange, .systemYellow, .systemGreen, .systemBlue, .systemPurple]
+
+    func fillerColor(of player: Int) -> Int {
+        if let index = aux.firstIndex(of: player) { return board[index] }
+        return 0
+    }
+
+    /// Claims every cell touching the player's area that already has the same color.
+    mutating func absorb(_ player: Int) {
+        var changed = true
+        while changed {
+            changed = false
+            for index in board.indices where aux[index] == player {
+                let row = index / 7
+                let col = index % 7
+                for (dr, dc) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                    let r = row + dr
+                    let c = col + dc
+                    guard r >= 0 && r < 8 && c >= 0 && c < 7 else { continue }
+                    let neighbor = r * 7 + c
+                    if aux[neighbor] == 0 && board[neighbor] == board[index] {
+                        aux[neighbor] = player
+                        changed = true
+                    }
+                }
+            }
+        }
+    }
+
+    mutating func fill(color: Int) -> Bool {
+        guard kind == .filler, winner == 0, (1...6).contains(color),
+              color != fillerColor(of: 1), color != fillerColor(of: 2) else { return false }
+
+        for index in board.indices where aux[index] == turn { board[index] = color }
+        absorb(turn)
+
+        let mine = aux.filter { $0 == turn }.count
+        let free = aux.filter { $0 == 0 }.count
+        let theirs = 56 - mine - free
+        if mine > 28 {
+            winner = turn
+        } else if theirs > 28 {
+            winner = other
+        } else if free == 0 {
+            winner = 3
+        } else {
+            turn = other
+        }
+        return true
+    }
+
     // MARK: Message encoding
 
     var url: URL {
@@ -495,6 +747,7 @@ struct GameState {
             switch kind {
             case .gomoku: UIColor(red: 0.76, green: 0.6, blue: 0.42, alpha: 1).setFill()
             case .reversi: UIColor(red: 0.08, green: 0.4, blue: 0.2, alpha: 1).setFill()
+            case .checkers: UIColor(red: 0.93, green: 0.85, blue: 0.7, alpha: 1).setFill()
             default: UIColor(white: 0.1, alpha: 1).setFill()
             }
             context.fill(CGRect(origin: .zero, size: size))
@@ -510,6 +763,28 @@ struct GameState {
                         let color: UIColor = value == 1 ? .systemRed : (value == 2 ? .systemYellow : UIColor(white: 0.22, alpha: 1))
                         color.setFill()
                         UIBezierPath(ovalIn: rect).fill()
+
+                    case .checkers:
+                        if (row + col) % 2 == 1 {
+                            UIColor(red: 0.45, green: 0.3, blue: 0.2, alpha: 1).setFill()
+                            UIBezierPath(rect: rect.insetBy(dx: -3, dy: -3)).fill()
+                        }
+                        if value != 0 {
+                            (GameState.checkersOwner(value) == 1 ? UIColor.systemRed : UIColor.white).setFill()
+                            UIBezierPath(ovalIn: rect.insetBy(dx: 2, dy: 2)).fill()
+                            if value > 2 {
+                                UIColor.systemYellow.setFill()
+                                UIBezierPath(ovalIn: rect.insetBy(dx: rect.width * 0.3, dy: rect.height * 0.3)).fill()
+                            }
+                        }
+
+                    case .filler:
+                        GameState.fillerColors[max(value, 1) - 1].setFill()
+                        UIBezierPath(rect: rect.insetBy(dx: -2, dy: -2)).fill()
+                        if aux[row * cols + col] != 0 {
+                            (aux[row * cols + col] == 1 ? UIColor.white : UIColor.black).setFill()
+                            UIBezierPath(ovalIn: rect.insetBy(dx: rect.width * 0.35, dy: rect.height * 0.35)).fill()
+                        }
 
                     case .gomoku, .reversi:
                         UIColor(white: 0, alpha: 0.18).setFill()
@@ -545,6 +820,8 @@ struct GameState {
         case .pig: return "Score \(aux[0]) - \(aux[1])"
         case .memory: return "Pairs \(memoryPairs(for: 1)) - \(memoryPairs(for: 2))"
         case .mancala: return "Stores \(board[6]) - \(board[13])"
+        case .dotsBoxes: return "Boxes \(aux.filter { $0 == 1 }.count) - \(aux.filter { $0 == 2 }.count)"
+        case .darts, .basketball: return winner == 0 ? "Beat the score!" : "Score \(aux[0]) - \(aux[1])"
         default: return ""
         }
     }
