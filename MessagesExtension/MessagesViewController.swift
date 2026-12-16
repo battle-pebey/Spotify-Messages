@@ -47,11 +47,11 @@ final class MessagesViewController: MSMessagesAppViewController, WKNavigationDel
     private let progressView = UIProgressView(progressViewStyle: .bar)
 
     private var backItem: UIBarButtonItem!
-    private var forwardItem: UIBarButtonItem!
     private var playHereItem: UIBarButtonItem!
     private var sendItem: UIBarButtonItem!
 
     private var observations: [NSKeyValueObservation] = []
+    private var lastFitWidth = 0
 
     // MARK: Lifecycle
 
@@ -66,6 +66,51 @@ final class MessagesViewController: MSMessagesAppViewController, WKNavigationDel
 
         webView.load(URLRequest(url: homeURL))
         updateToolbar()
+    }
+
+    // Re-fit the page whenever the drawer size changes (rotation, iPad, expanded or compact).
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let width = Int(view.bounds.width)
+        guard width > 0, width != lastFitWidth else { return }
+        lastFitWidth = width
+        applyFit(width: width)
+    }
+
+    private func applyFit(width: Int) {
+        webView.evaluateJavaScript("window.__fitToScreen && window.__fitToScreen(\(width));", completionHandler: nil)
+    }
+
+    /// Spotify's web player is a desktop layout. Phones get it scaled down to fit the width;
+    /// anything 900pt or wider (iPad) uses it at full size. Also hides the web footer links.
+    private static func fitScript(width: Int) -> String {
+        return """
+        (function () {
+          var currentWidth = \(width);
+          function fit(w) {
+            currentWidth = w;
+            var layout = w >= 900 ? w : 800;
+            var scale = w / layout;
+            var content = 'width=' + layout + ', initial-scale=' + scale +
+              ', minimum-scale=' + (scale * 0.8) + ', maximum-scale=3, user-scalable=yes';
+            var metas = document.querySelectorAll('meta[name=viewport]');
+            if (metas.length === 0) {
+              var m = document.createElement('meta');
+              m.name = 'viewport';
+              (document.head || document.documentElement).appendChild(m);
+              metas = [m];
+            }
+            for (var i = 0; i < metas.length; i++) { metas[i].setAttribute('content', content); }
+          }
+          window.__fitToScreen = fit;
+          fit(currentWidth);
+          document.addEventListener('DOMContentLoaded', function () { fit(currentWidth); });
+          window.addEventListener('load', function () { fit(currentWidth); });
+          var style = document.createElement('style');
+          style.textContent = 'footer { display: none !important; }';
+          (document.head || document.documentElement).appendChild(style);
+        })();
+        """
     }
 
     // Open full screen so the player has room.
@@ -84,6 +129,12 @@ final class MessagesViewController: MSMessagesAppViewController, WKNavigationDel
         config.mediaTypesRequiringUserActionForPlayback = []
         // Default data store is persistent, so people stay logged in to Spotify.
         config.websiteDataStore = WKWebsiteDataStore.default()
+        // The web player only works in desktop mode, so scale that layout to fit the screen.
+        config.defaultWebpagePreferences.preferredContentMode = .desktop
+        let fitScript = WKUserScript(source: MessagesViewController.fitScript(width: Int(UIScreen.main.bounds.width)),
+                                     injectionTime: .atDocumentStart,
+                                     forMainFrameOnly: true)
+        config.userContentController.addUserScript(fitScript)
 
         webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self
@@ -97,28 +148,25 @@ final class MessagesViewController: MSMessagesAppViewController, WKNavigationDel
     }
 
     private func setUpToolbar() {
-        backItem = UIBarButtonItem(image: UIImage(systemName: "chevron.left"),
-                                   style: .plain, target: self, action: #selector(goBack))
-        forwardItem = UIBarButtonItem(image: UIImage(systemName: "chevron.right"),
-                                      style: .plain, target: self, action: #selector(goForward))
-        let homeItem = UIBarButtonItem(image: UIImage(systemName: "house"),
-                                       style: .plain, target: self, action: #selector(goHome))
-        playHereItem = UIBarButtonItem(image: UIImage(systemName: "play.circle"),
-                                       style: .plain, target: self, action: #selector(playHere))
-        let appItem = UIBarButtonItem(image: UIImage(systemName: "arrow.up.right.square"),
-                                      style: .plain, target: self, action: #selector(openInSpotifyApp))
-        sendItem = UIBarButtonItem(image: UIImage(systemName: "paperplane.fill"),
-                                   style: .plain, target: self, action: #selector(sendToChat))
+        func makeItem(_ symbol: String, _ label: String, _ action: Selector) -> UIBarButtonItem {
+            let button = UIBarButtonItem(image: UIImage(systemName: symbol),
+                                         style: .plain, target: self, action: action)
+            button.accessibilityLabel = label
+            return button
+        }
 
-        backItem.accessibilityLabel = "Back"
-        forwardItem.accessibilityLabel = "Forward"
-        homeItem.accessibilityLabel = "Spotify home"
-        playHereItem.accessibilityLabel = "Play here in Messages"
-        appItem.accessibilityLabel = "Open in Spotify app"
-        sendItem.accessibilityLabel = "Send to chat"
+        backItem = makeItem("chevron.left", "Back", #selector(goBack))
+        let homeItem = makeItem("house.fill", "Home", #selector(goHome))
+        let searchItem = makeItem("magnifyingglass", "Search", #selector(goSearch))
+        let libraryItem = makeItem("books.vertical.fill", "Your Library", #selector(goLibrary))
+        playHereItem = makeItem("play.circle", "Play here in Messages", #selector(playHere))
+        let appItem = makeItem("arrow.up.right.square", "Open in Spotify app", #selector(openInSpotifyApp))
+        sendItem = makeItem("paperplane.fill", "Send to chat", #selector(sendToChat))
 
-        let flex = { UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil) }
-        toolbar.setItems([backItem, flex(), forwardItem, flex(), homeItem, flex(),
+        func flex() -> UIBarButtonItem {
+            UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
+        }
+        toolbar.setItems([backItem, flex(), homeItem, flex(), searchItem, flex(), libraryItem, flex(),
                           playHereItem, flex(), appItem, flex(), sendItem], animated: false)
         toolbar.tintColor = spotifyGreen
         toolbar.barTintColor = spotifyBlack
@@ -178,7 +226,6 @@ final class MessagesViewController: MSMessagesAppViewController, WKNavigationDel
 
     private func updateToolbar() {
         backItem.isEnabled = webView.canGoBack
-        forwardItem.isEnabled = webView.canGoForward
 
         let link = SpotifyLink(url: webView.url)
         let onEmbed = webView.url?.path.hasPrefix("/embed") ?? false
@@ -191,7 +238,8 @@ final class MessagesViewController: MSMessagesAppViewController, WKNavigationDel
     // MARK: Actions
 
     @objc private func goBack() { webView.goBack() }
-    @objc private func goForward() { webView.goForward() }
+    @objc private func goSearch() { webView.load(URLRequest(url: URL(string: "https://open.spotify.com/search")!)) }
+    @objc private func goLibrary() { webView.load(URLRequest(url: URL(string: "https://open.spotify.com/collection/playlists")!)) }
     @objc private func goHome() { webView.load(URLRequest(url: homeURL)) }
 
     /// Switch to Spotify's compact player for the song/album/playlist being viewed.
@@ -277,6 +325,10 @@ final class MessagesViewController: MSMessagesAppViewController, WKNavigationDel
         }
 
         decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        applyFit(width: Int(view.bounds.width))
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
