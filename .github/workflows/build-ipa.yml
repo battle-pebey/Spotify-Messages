@@ -44,7 +44,7 @@ jobs:
           {
             echo "app: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' $APP/Info.plist)"
             find $APP -name '*.appex' -maxdepth 3 | while read x; do
-              echo "appex: $x id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' $x/Info.plist)"
+              echo "appex: $x id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' $x/Info.plist) exec=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' $x/Info.plist) files=$(ls $x | tr '\\n' ' ')"
               /usr/libexec/PlistBuddy -c 'Print :NSExtension' $x/Info.plist | tr '\n' ' '
               echo
             done
