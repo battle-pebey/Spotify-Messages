@@ -1,19 +1,24 @@
-# Spotify for Messages
+# Web & Games for Messages
 
-An iMessage app that puts Spotify inside Messages.
+An iMessage app with a web browser, Spotify and turn-based games, all inside the chat drawer.
 
-## What it does
+## Browser (main screen)
 
-- **Browse and play in the chat drawer.** The Spotify web player runs inside Messages. Log in once and it stays logged in.
-- **Play here.** On a song, album or playlist, tap the play button to switch to Spotify's compact player.
-- **Send to chat.** Tap the paper plane to drop a clean Spotify link into the message box. iMessage shows it as a rich preview, and friends with the Spotify app open it right there.
-- **Open in Spotify.** Tap the arrow to jump to the same item in the Spotify app. If the app isn't installed, it keeps playing in the web player instead.
+- Address bar that takes a website or a search (DuckDuckGo).
+- Back, forward, bookmarks, share page to chat, and a menu for reload, start page, add bookmark, desktop/mobile site, and clearing cookies.
+- Start page with your bookmarks.
 
-## Build it
+## Spotify
 
-Pushing to `main` (or running the workflow by hand) builds an unsigned `SpotifyiMessage.ipa` using GitHub Actions. Download it from the run's **Artifacts** and sideload it with your usual tool (AltStore, Sideloadly and so on).
+Tap the music note. It opens the Spotify web player with Home, Search and Library tabs, **Play here** (compact player), **Send to chat**, and **Open in Spotify app** (falls back to the web player if the app isn't installed). Log in once and it stays logged in.
 
-To build locally on a Mac:
+## Games
+
+Tap the game controller. Tic-Tac-Toe and Connect Four, played turn by turn like GamePigeon: make your move, send the bubble, and your friend taps it to play theirs.
+
+## Build
+
+Pushing to `main` (or running the workflow by hand) builds an unsigned `SpotifyiMessage.ipa` with GitHub Actions. Download it from the run's **Artifacts** and sideload it.
 
 ```
 brew install xcodegen
@@ -24,5 +29,5 @@ open SpotifyiMessage.xcodeproj
 ## Good to know
 
 - Messages apps can't run other apps, so the Spotify app can't play *inside* Messages. "Open in Spotify" leaves Messages for the app.
-- Spotify Jam sessions have to be started in the Spotify app. Share the Jam link into the chat with the paper plane once you have it.
-- iOS web views don't support Spotify's full-track DRM everywhere, so playback in the web player can be limited to previews for some accounts and songs. If a song only plays a snippet, use the arrow to open it in the app.
+- Spotify's web player can be limited to previews on iOS. Use the arrow to open the Spotify app for full songs.
+- Both players need the Web & Games app installed to open a game bubble.

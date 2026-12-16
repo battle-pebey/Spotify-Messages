@@ -19,20 +19,20 @@ struct SetupView: View {
             Color(red: 0.07, green: 0.07, blue: 0.07).ignoresSafeArea()
 
             VStack(alignment: .leading, spacing: 20) {
-                Image(systemName: "music.note.list")
+                Image(systemName: "globe")
                     .font(.system(size: 44))
                     .foregroundColor(green)
 
-                Text("Spotify for Messages")
+                Text("Browser, Spotify and Games")
                     .font(.largeTitle.bold())
                     .foregroundColor(.white)
 
                 VStack(alignment: .leading, spacing: 14) {
                     step(1, "Open Messages and start or open a chat.")
-                    step(2, "Tap + next to the message box, then More, then Spotify.")
-                    step(3, "Browse and log in to Spotify. You only have to do this once.")
-                    step(4, "Tap play to listen here, or the paper plane to send what you're viewing to the chat.")
-                    step(5, "Tap the arrow to open it in the Spotify app. If you don't have it, the web player keeps going.")
+                    step(2, "Tap + next to the message box, then More, then Web & Games.")
+                    step(3, "Browse the web right in the chat. Type a website or a search at the top.")
+                    step(4, "Tap the music note for Spotify, or the game controller to start a game with your friend.")
+                    step(5, "Tap the share button to put the page you're on into the chat.")
                 }
 
                 Spacer()

@@ -16,7 +16,7 @@ targets:
     info:
       path: App-Info.plist
       properties:
-        CFBundleDisplayName: Spotify iMessage
+        CFBundleDisplayName: Web & Games
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
