@@ -38,6 +38,21 @@ jobs:
           cp -r build/Build/Products/Release-iphoneos/SpotifyiMessage.app Payload/
           zip -qr SpotifyiMessage.ipa Payload
 
+      - name: Report bundle layout
+        run: |
+          APP=Payload/SpotifyiMessage.app
+          {
+            echo "app: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' $APP/Info.plist)"
+            find $APP -name '*.appex' -maxdepth 3 | while read x; do
+              echo "appex: $x id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' $x/Info.plist)"
+              /usr/libexec/PlistBuddy -c 'Print :NSExtension' $x/Info.plist | tr '\n' ' '
+              echo
+            done
+            echo "top-level: $(ls $APP | tr '\n' ' ')"
+            echo "plugins: $(ls $APP/PlugIns 2>&1 | tr '\n' ' ')"
+            echo "watchkit/other: $(find $APP -name Info.plist | tr '\n' ' ')"
+          } | while IFS= read -r l; do echo "::notice title=bundle::$l"; done
+
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
