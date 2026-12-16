@@ -30,4 +30,4 @@ open SpotifyiMessage.xcodeproj
 
 - Messages apps can't run other apps, so the Spotify app can't play *inside* Messages. "Open in Spotify" leaves Messages for the app.
 - Spotify's web player can be limited to previews on iOS. Use the arrow to open the Spotify app for full songs.
-- Both players need the Web & Games app installed to open a game bubble.
+- Your friend needs the app installed to play a game bubble you send.
