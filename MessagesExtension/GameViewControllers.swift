@@ -1,14 +1,61 @@
 import UIKit
 import Messages
 
-// MARK: - Game list
+// MARK: - Game picker
 
-final class GamesMenuViewController: UITableViewController {
+final class GameTileCell: UICollectionViewCell {
+
+    private let emojiLabel = UILabel()
+    private let titleLabel = UILabel()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        contentView.layer.cornerRadius = 20
+        contentView.clipsToBounds = true
+
+        emojiLabel.font = .systemFont(ofSize: 44)
+        emojiLabel.textAlignment = .center
+
+        titleLabel.font = .systemFont(ofSize: 13, weight: .bold)
+        titleLabel.textColor = .white
+        titleLabel.textAlignment = .center
+        titleLabel.numberOfLines = 2
+
+        let stack = UIStackView(arrangedSubviews: [emojiLabel, titleLabel])
+        stack.axis = .vertical
+        stack.spacing = 6
+        stack.alignment = .fill
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+            stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 6),
+            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -6)
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func configure(_ kind: GameKind) {
+        emojiLabel.text = kind.emoji
+        titleLabel.text = kind.title
+        contentView.backgroundColor = kind.themeColor
+    }
+}
+
+final class GamesMenuViewController: UICollectionViewController, UICollectionViewDelegateFlowLayout {
 
     weak var host: PanelHost?
+    private var lastWidth: CGFloat = 0
 
     init() {
-        super.init(style: .insetGrouped)
+        let layout = UICollectionViewFlowLayout()
+        layout.minimumInteritemSpacing = 12
+        layout.minimumLineSpacing = 12
+        layout.sectionInset = UIEdgeInsets(top: 12, left: 16, bottom: 24, right: 16)
+        super.init(collectionViewLayout: layout)
     }
 
     required init?(coder: NSCoder) {
@@ -18,40 +65,46 @@ final class GamesMenuViewController: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Games"
-        view.backgroundColor = UIColor(red: 0.07, green: 0.07, blue: 0.07, alpha: 1)
+        navigationItem.prompt = "Your move goes to the chat automatically"
+        collectionView.backgroundColor = UIColor(red: 0.07, green: 0.07, blue: 0.07, alpha: 1)
         navigationItem.leftBarButtonItem = UIBarButtonItem(title: "Browser", style: .plain,
                                                            target: self, action: #selector(closeGames))
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
+        collectionView.register(GameTileCell.self, forCellWithReuseIdentifier: "tile")
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        if lastWidth != view.bounds.width {
+            lastWidth = view.bounds.width
+            collectionView.collectionViewLayout.invalidateLayout()
+        }
     }
 
     @objc private func closeGames() {
         host?.closeToBrowser()
     }
 
-    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        return "Pick a game. Your move sends to the chat automatically, and your friend taps the bubble to play."
-    }
-
-    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+    override func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
         return GameKind.allCases.count
     }
 
-    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let kind = GameKind.allCases[indexPath.row]
-        let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
-        var content = cell.defaultContentConfiguration()
-        content.text = kind.title
-        content.secondaryText = kind.subtitle
-        content.image = UIImage(systemName: kind.symbolName)
-        content.imageProperties.tintColor = UIColor(red: 0.12, green: 0.84, blue: 0.38, alpha: 1)
-        cell.contentConfiguration = content
-        cell.accessoryType = .disclosureIndicator
+    override func collectionView(_ collectionView: UICollectionView,
+                                 cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "tile", for: indexPath)
+        (cell as? GameTileCell)?.configure(GameKind.allCases[indexPath.item])
         return cell
     }
 
-    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
-        host?.startGame(GameKind.allCases[indexPath.row])
+    override func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        host?.startGame(GameKind.allCases[indexPath.item])
+    }
+
+    func collectionView(_ collectionView: UICollectionView,
+                        layout collectionViewLayout: UICollectionViewLayout,
+                        sizeForItemAt indexPath: IndexPath) -> CGSize {
+        let columns: CGFloat = view.bounds.width > 600 ? 5 : 3
+        let width = floor((view.bounds.width - 32 - 12 * (columns - 1)) / columns)
+        return CGSize(width: max(width, 60), height: max(width, 60) * 1.15)
     }
 }
 
@@ -77,6 +130,8 @@ func makeGameViewController(state: GameState, localID: String, session: MSSessio
         return DotsAndBoxesViewController(state: state, localID: localID, session: session, host: host)
     case .darts:
         return DartsViewController(state: state, localID: localID, session: session, host: host)
+    case .archery:
+        return ArcheryViewController(state: state, localID: localID, session: session, host: host)
     case .basketball:
         return BasketballViewController(state: state, localID: localID, session: session, host: host)
     case .filler:
@@ -121,7 +176,7 @@ class BaseGameViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = state.kind.title
-        view.backgroundColor = UIColor(red: 0.07, green: 0.07, blue: 0.07, alpha: 1)
+        view.backgroundColor = state.kind.themeColor
         navigationItem.rightBarButtonItem = UIBarButtonItem(title: "New game", style: .plain,
                                                             target: self, action: #selector(newGame))
 
@@ -1141,7 +1196,7 @@ final class FillerViewController: BaseGameViewController {
     }
 }
 
-// MARK: - Games of skill (Darts, Basketball)
+// MARK: - Games of skill (Darts, Archery, Basketball)
 
 class SkillGameViewController: BaseGameViewController {
 
@@ -1196,9 +1251,18 @@ class SkillGameViewController: BaseGameViewController {
     }
 }
 
-final class DartboardView: UIView {
+/// A dartboard or an archery target. Touch and drag to aim (the crosshair floats above your finger), let go to shoot.
+final class TargetView: UIView {
 
-    static let rings: [CGFloat] = [0.95, 0.65, 0.4, 0.2, 0.08]
+    enum Style { case dartboard, archery }
+
+    var style: Style = .dartboard { didSet { setNeedsDisplay() } }
+    var markers: [CGPoint] = []         // where shots landed, in board-radius units
+    var onAim: ((CGPoint) -> Void)?
+    var onRelease: (() -> Void)?
+
+    private let fingerOffset: CGFloat = 70
+    static let order = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5]
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -1210,244 +1274,557 @@ final class DartboardView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    var radius: CGFloat { return min(bounds.width, bounds.height) / 2 * 0.88 }
+
+    func viewPoint(_ normalized: CGPoint) -> CGPoint {
+        return CGPoint(x: bounds.midX + normalized.x * radius, y: bounds.midY + normalized.y * radius)
+    }
+
+    private func normalized(_ point: CGPoint) -> CGPoint {
+        return CGPoint(x: (point.x - bounds.midX) / radius, y: (point.y - bounds.midY) / radius)
+    }
+
+    // MARK: Touches
+
+    private func report(_ touches: Set<UITouch>) {
+        guard let touch = touches.first else { return }
+        let point = touch.location(in: self)
+        onAim?(normalized(CGPoint(x: point.x, y: point.y - fingerOffset)))
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { report(touches) }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { report(touches) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { onRelease?() }
+
+    // MARK: Scoring
+
+    static func dartResult(_ point: CGPoint) -> (Int, String) {
+        let distance = hypot(point.x, point.y)
+        if distance < 0.037 { return (50, "Bullseye! 50") }
+        if distance < 0.094 { return (25, "Bull! 25") }
+        if distance >= 1.0 { return (0, "Missed!") }
+
+        var angle = atan2(point.x, -point.y) * 180 / .pi      // clockwise from the top
+        if angle < 0 { angle += 360 }
+        let value = order[Int((angle + 9) / 18) % 20]
+
+        if distance >= 0.953 { return (value * 2, "Double \(value)! \(value * 2)") }
+        if distance >= 0.582 && distance < 0.629 { return (value * 3, "Triple \(value)! \(value * 3)") }
+        return (value, "\(value)")
+    }
+
+    static func archeryResult(_ point: CGPoint) -> (Int, String) {
+        let distance = hypot(point.x, point.y)
+        if distance >= 1.0 { return (0, "Missed!") }
+        let points = max(10 - Int(distance * 10), 1)
+        return (points, points == 10 ? "Bullseye! 10" : "\(points)")
+    }
+
+    // MARK: Drawing
+
+    private func wedge(_ index: Int, inner: CGFloat, outer: CGFloat, middle: CGPoint) -> UIBezierPath {
+        let start = (CGFloat(index) * 18 - 9 - 90) * .pi / 180
+        let end = start + 18 * .pi / 180
+        let path = UIBezierPath()
+        path.addArc(withCenter: middle, radius: outer, startAngle: start, endAngle: end, clockwise: true)
+        path.addArc(withCenter: middle, radius: inner, startAngle: end, endAngle: start, clockwise: false)
+        path.close()
+        return path
+    }
+
+    private func circle(_ middle: CGPoint, _ radius: CGFloat) -> UIBezierPath {
+        return UIBezierPath(ovalIn: CGRect(x: middle.x - radius, y: middle.y - radius,
+                                           width: radius * 2, height: radius * 2))
+    }
+
     override func draw(_ rect: CGRect) {
-        let radius = min(bounds.width, bounds.height) / 2
-        let center = CGPoint(x: bounds.midX, y: bounds.midY)
-        let colors: [UIColor] = [
-            UIColor(white: 0.15, alpha: 1), .systemGreen, .systemRed, .systemGreen, .systemRed
+        let middle = CGPoint(x: bounds.midX, y: bounds.midY)
+        switch style {
+        case .dartboard: drawDartboard(middle, radius)
+        case .archery: drawArchery(middle, radius)
+        }
+
+        for marker in markers {
+            let point = viewPoint(marker)
+            let dot = circle(point, 6)
+            (style == .dartboard ? UIColor.white : UIColor.brown).setFill()
+            dot.fill()
+            UIColor.black.setStroke()
+            dot.lineWidth = 2
+            dot.stroke()
+        }
+    }
+
+    private func drawDartboard(_ middle: CGPoint, _ r: CGFloat) {
+        let cream = UIColor(red: 0.96, green: 0.9, blue: 0.75, alpha: 1)
+        let black = UIColor(white: 0.1, alpha: 1)
+        let red = UIColor(red: 0.8, green: 0.1, blue: 0.12, alpha: 1)
+        let green = UIColor(red: 0.05, green: 0.5, blue: 0.25, alpha: 1)
+
+        black.setFill()
+        circle(middle, r * 1.08).fill()
+
+        for index in 0..<20 {
+            let even = index % 2 == 0
+            (even ? black : cream).setFill()
+            wedge(index, inner: 0, outer: r, middle: middle).fill()
+            (even ? red : green).setFill()
+            wedge(index, inner: r * 0.953, outer: r, middle: middle).fill()
+            wedge(index, inner: r * 0.582, outer: r * 0.629, middle: middle).fill()
+        }
+        green.setFill()
+        circle(middle, r * 0.094).fill()
+        red.setFill()
+        circle(middle, r * 0.037).fill()
+
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: UIFont.boldSystemFont(ofSize: 14),
+            .foregroundColor: UIColor.white
         ]
-        for (index, ring) in DartboardView.rings.enumerated() {
-            colors[index].setFill()
-            let r = radius * ring
-            UIBezierPath(ovalIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)).fill()
+        for index in 0..<20 {
+            let angle = (CGFloat(index) * 18 - 90) * .pi / 180
+            let text = "\(TargetView.order[index])" as NSString
+            let size = text.size(withAttributes: attributes)
+            let point = CGPoint(x: middle.x + cos(angle) * r * 1.045 - size.width / 2,
+                                y: middle.y + sin(angle) * r * 1.045 - size.height / 2)
+            text.draw(at: point, withAttributes: attributes)
+        }
+    }
+
+    private func drawArchery(_ middle: CGPoint, _ r: CGFloat) {
+        let dark = UIColor(white: 0.12, alpha: 1)
+        let colors: [UIColor] = [.white, .white, dark, dark, .systemBlue, .systemBlue,
+                                 .systemRed, .systemRed, .systemYellow, .systemYellow]
+        for ring in 0..<10 {
+            let path = circle(middle, r * CGFloat(10 - ring) / 10)
+            colors[ring].setFill()
+            path.fill()
+            UIColor(white: 0.3, alpha: 0.6).setStroke()
+            path.lineWidth = 1
+            path.stroke()
         }
     }
 }
 
-final class DartsViewController: SkillGameViewController {
+class AimGameViewController: SkillGameViewController {
 
-    private let board = DartboardView()
-    private let crosshair = UIView()
-    private let infoLabel = UILabel()
-    private var throwButton: UIButton!
-    private var markers: [UIView] = []
+    let target = TargetView()
+    let crosshair = UIView()
+    let infoLabel = UILabel()
+    let resultLabel = UILabel()
+    let windLabel = UILabel()
+    let hintLabel = UILabel()
 
-    private var thrown = 0
+    var shotsPerTurn: Int { return 3 }
+    var swayAmount: CGFloat { return 0.035 }
+    var usesWind: Bool { return false }
+    var hint: String { return "" }
+
+    private var shotsTaken = 0
     private var total = 0
-    private var cross = CGPoint.zero        // -1...1 in each direction
+    private var aim = CGPoint.zero
+    private var sway = CGPoint.zero
+    private var wind: CGFloat = 0
+    private var hasAim = false
+
+    /// Points and a short message for a shot that landed here (board-radius units).
+    func shotResult(at point: CGPoint) -> (Int, String) { return (0, "") }
 
     override func buildUI() {
         infoLabel.font = .systemFont(ofSize: 18, weight: .medium)
-        infoLabel.textColor = green
+        infoLabel.textColor = .white
         infoLabel.textAlignment = .center
         infoLabel.numberOfLines = 0
-        infoLabel.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(infoLabel)
 
-        board.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(board)
+        resultLabel.font = .systemFont(ofSize: 24, weight: .bold)
+        resultLabel.textColor = .white
+        resultLabel.textAlignment = .center
+        resultLabel.text = " "
 
-        crosshair.frame = CGRect(x: 0, y: 0, width: 30, height: 30)
-        crosshair.layer.cornerRadius = 15
+        windLabel.font = .systemFont(ofSize: 18, weight: .semibold)
+        windLabel.textColor = .white
+        windLabel.textAlignment = .center
+        windLabel.isHidden = !usesWind
+
+        hintLabel.text = hint
+        hintLabel.font = .systemFont(ofSize: 14)
+        hintLabel.textColor = UIColor(white: 1, alpha: 0.75)
+        hintLabel.numberOfLines = 0
+        hintLabel.textAlignment = .center
+        hintLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        target.translatesAutoresizingMaskIntoConstraints = false
+        target.onAim = { [weak self] point in self?.aimChanged(point) }
+        target.onRelease = { [weak self] in self?.released() }
+
+        crosshair.frame = CGRect(x: 0, y: 0, width: 36, height: 36)
+        crosshair.layer.cornerRadius = 18
         crosshair.layer.borderWidth = 3
-        crosshair.layer.borderColor = UIColor.white.cgColor
+        crosshair.layer.borderColor = UIColor.systemRed.cgColor
+        crosshair.backgroundColor = UIColor.systemRed.withAlphaComponent(0.15)
         crosshair.isUserInteractionEnabled = false
-        board.addSubview(crosshair)
+        crosshair.isHidden = true
+        target.addSubview(crosshair)
 
-        throwButton = makeButton("Throw 🎯", size: 24)
-        throwButton.addTarget(self, action: #selector(throwDart), for: .touchUpInside)
-        content.addSubview(throwButton)
+        if usesWind { wind = CGFloat.random(in: -0.12...0.12) }
 
-        let fillWidth = board.widthAnchor.constraint(equalTo: content.widthAnchor)
+        let labels = UIStackView(arrangedSubviews: [infoLabel, resultLabel, windLabel])
+        labels.axis = .vertical
+        labels.spacing = 6
+        labels.translatesAutoresizingMaskIntoConstraints = false
+
+        content.addSubview(labels)
+        content.addSubview(target)
+        content.addSubview(hintLabel)
+
+        let fillWidth = target.widthAnchor.constraint(equalTo: content.widthAnchor)
         fillWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            infoLabel.topAnchor.constraint(equalTo: content.topAnchor),
-            infoLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            infoLabel.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            labels.topAnchor.constraint(equalTo: content.topAnchor),
+            labels.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            labels.trailingAnchor.constraint(equalTo: content.trailingAnchor),
 
-            board.topAnchor.constraint(equalTo: infoLabel.bottomAnchor, constant: 12),
-            board.centerXAnchor.constraint(equalTo: content.centerXAnchor),
-            board.widthAnchor.constraint(lessThanOrEqualToConstant: 380),
-            board.heightAnchor.constraint(equalTo: board.widthAnchor),
+            target.topAnchor.constraint(equalTo: labels.bottomAnchor, constant: 10),
+            target.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            target.widthAnchor.constraint(lessThanOrEqualToConstant: 400),
+            target.heightAnchor.constraint(equalTo: target.widthAnchor),
             fillWidth,
 
-            throwButton.topAnchor.constraint(equalTo: board.bottomAnchor, constant: 16),
-            throwButton.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            throwButton.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            throwButton.heightAnchor.constraint(equalToConstant: 60)
+            hintLabel.topAnchor.constraint(equalTo: target.bottomAnchor, constant: 10),
+            hintLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            hintLabel.trailingAnchor.constraint(equalTo: content.trailingAnchor)
         ])
     }
 
     override func tick(_ time: CFTimeInterval) {
-        let speed = 1.0 + 0.35 * Double(thrown)
-        cross = CGPoint(x: sin(time * 1.9 * speed), y: sin(time * 2.7 * speed + 1.0))
-        let radius = board.bounds.width / 2
-        crosshair.center = CGPoint(x: radius + cross.x * radius * 0.92,
-                                   y: radius + cross.y * radius * 0.92)
+        sway = CGPoint(x: CGFloat(sin(time * 3.1)) * swayAmount, y: CGFloat(cos(time * 2.3)) * swayAmount)
+        updateCrosshair()
     }
 
-    override func refresh() {
-        let playing = isMyTurn
-        crosshair.isHidden = !playing
-        throwButton.isHidden = !playing
-
-        if playing {
-            let beat = myNumber == 2 ? "  •  Beat \(state.aux[0])!" : ""
-            infoLabel.text = "Dart \(min(thrown + 1, 3)) of 3  •  Score \(total)\(beat)"
-        } else if state.winner != 0 || moveSent {
-            infoLabel.text = scoreSummary(mine: state.aux[myNumber - 1])
-        } else {
-            infoLabel.text = "Your friend is throwing…"
-        }
-        super.refresh()
+    private func updateCrosshair() {
+        guard hasAim, target.bounds.width > 0 else { return }
+        crosshair.center = target.viewPoint(CGPoint(x: aim.x + sway.x, y: aim.y + sway.y))
     }
 
-    @objc private func throwDart() {
-        guard isMyTurn, thrown < 3 else { return }
+    private func aimChanged(_ point: CGPoint) {
+        guard isMyTurn, shotsTaken < shotsPerTurn else { return }
+        aim = point
+        hasAim = true
+        crosshair.isHidden = false
+        updateCrosshair()
+    }
 
-        // How far from the middle, as a share of the board's radius.
-        let distance = hypot(cross.x, cross.y) * 0.92
-        var points = 0
-        if distance < 0.08 { points = 50 }
-        else if distance < 0.2 { points = 25 }
-        else if distance < 0.4 { points = 15 }
-        else if distance < 0.65 { points = 10 }
-        else if distance < 0.95 { points = 5 }
+    private func released() {
+        guard hasAim, isMyTurn, shotsTaken < shotsPerTurn else { return }
+        hasAim = false
+        crosshair.isHidden = true
 
-        let marker = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 12))
-        marker.backgroundColor = .white
-        marker.layer.cornerRadius = 6
-        marker.layer.borderWidth = 2
-        marker.layer.borderColor = UIColor.black.cgColor
-        marker.center = crosshair.center
-        board.insertSubview(marker, belowSubview: crosshair)
-        markers.append(marker)
+        let landing = CGPoint(x: aim.x + sway.x + wind, y: aim.y + sway.y)
+        let (points, text) = shotResult(at: landing)
+        target.markers.append(landing)
+        target.setNeedsDisplay()
 
-        thrown += 1
+        shotsTaken += 1
         total += points
+        resultLabel.text = text
 
-        if thrown == 3 {
+        if usesWind { wind = CGFloat.random(in: -0.12...0.12) }
+
+        if shotsTaken == shotsPerTurn {
             finish(score: total)
         } else {
             refresh()
         }
+    }
+
+    override func refresh() {
+        let playing = isMyTurn
+        hintLabel.isHidden = !playing
+
+        if playing {
+            let beat = myNumber == 2 ? "  •  Beat \(state.aux[0])!" : ""
+            infoLabel.text = "Shot \(min(shotsTaken + 1, shotsPerTurn)) of \(shotsPerTurn)  •  Score \(total)\(beat)"
+        } else if state.winner != 0 || moveSent {
+            infoLabel.text = scoreSummary(mine: state.aux[myNumber - 1])
+        } else {
+            infoLabel.text = "Your friend is playing…"
+        }
+
+        if usesWind {
+            if abs(wind) < 0.03 {
+                windLabel.text = "Wind: calm"
+            } else {
+                let count = min(Int(abs(wind) / 0.04) + 1, 4)
+                windLabel.text = "Wind: " + String(repeating: wind > 0 ? "→" : "←", count: count)
+            }
+        }
+        super.refresh()
+    }
+}
+
+final class DartsViewController: AimGameViewController {
+
+    override var shotsPerTurn: Int { return 3 }
+    override var swayAmount: CGFloat { return 0.035 }
+    override var hint: String {
+        return "Touch and drag to aim. Let go to throw. Your aim wobbles, so time it! Triples and doubles count extra."
+    }
+
+    override func buildUI() {
+        target.style = .dartboard
+        super.buildUI()
+    }
+
+    override func shotResult(at point: CGPoint) -> (Int, String) {
+        return TargetView.dartResult(point)
+    }
+}
+
+final class ArcheryViewController: AimGameViewController {
+
+    override var shotsPerTurn: Int { return 5 }
+    override var swayAmount: CGFloat { return 0.05 }
+    override var usesWind: Bool { return true }
+    override var hint: String {
+        return "Touch and drag to aim. Let go to shoot. The wind pushes your arrow the way the arrows point!"
+    }
+
+    override func buildUI() {
+        target.style = .archery
+        super.buildUI()
+    }
+
+    override func shotResult(at point: CGPoint) -> (Int, String) {
+        return TargetView.archeryResult(point)
+    }
+}
+
+/// Catches a flick (a quick swipe) and reports where it started, where it ended and how long it took.
+final class FlickView: UIView {
+
+    var onFlick: ((CGPoint, CGPoint, TimeInterval) -> Void)?
+    private var startPoint = CGPoint.zero
+    private var startTime: TimeInterval = 0
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let touch = touches.first else { return }
+        startPoint = touch.location(in: self)
+        startTime = touch.timestamp
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let touch = touches.first else { return }
+        onFlick?(startPoint, touch.location(in: self), max(touch.timestamp - startTime, 0.03))
     }
 }
 
 final class BasketballViewController: SkillGameViewController {
 
-    private let track = UIView()
-    private let goodZone = UIView()
-    private let perfectZone = UIView()
-    private let marker = UIView()
+    private let court = FlickView()
+    private let backboard = UIView()
+    private let rim = UIView()
+    private let ball = UILabel()
     private let infoLabel = UILabel()
     private let resultLabel = UILabel()
-    private var shootButton: UIButton!
+    private let hintLabel = UILabel()
 
-    private var shots = 0
+    private let gameLength: Double = 30
     private var total = 0
-    private var position = 0.5      // 0...1 along the bar
+    private var playStart: CFTimeInterval?
+    private var flying = false
+    private var timeUp = false
+    private var ended = false
+    private var hoopX: CGFloat = 0
+
+    private var ballStart: CGPoint {
+        return CGPoint(x: court.bounds.midX, y: court.bounds.height - 60)
+    }
 
     override func buildUI() {
         infoLabel.font = .systemFont(ofSize: 18, weight: .medium)
-        infoLabel.textColor = green
+        infoLabel.textColor = .white
         infoLabel.textAlignment = .center
         infoLabel.numberOfLines = 0
+        infoLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        resultLabel.font = .systemFont(ofSize: 28, weight: .bold)
+        resultLabel.font = .systemFont(ofSize: 24, weight: .bold)
         resultLabel.textColor = .white
         resultLabel.textAlignment = .center
-        resultLabel.text = "🏀"
+        resultLabel.text = " "
+        resultLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        track.backgroundColor = UIColor(white: 0.2, alpha: 1)
-        track.layer.cornerRadius = 8
-        goodZone.backgroundColor = UIColor.systemOrange.withAlphaComponent(0.7)
-        perfectZone.backgroundColor = UIColor.systemGreen
-        marker.backgroundColor = .white
-        marker.layer.cornerRadius = 4
-        [goodZone, perfectZone, marker].forEach { track.addSubview($0) }
+        court.backgroundColor = UIColor(white: 0, alpha: 0.2)
+        court.layer.cornerRadius = 20
+        court.clipsToBounds = true
+        court.translatesAutoresizingMaskIntoConstraints = false
+        court.onFlick = { [weak self] start, end, time in self?.flicked(from: start, to: end, time: time) }
 
-        shootButton = makeButton("Shoot 🏀", size: 24)
-        shootButton.addTarget(self, action: #selector(shoot), for: .touchUpInside)
+        backboard.backgroundColor = .white
+        backboard.layer.cornerRadius = 6
+        backboard.layer.borderWidth = 3
+        backboard.layer.borderColor = UIColor.systemRed.cgColor
+        backboard.isUserInteractionEnabled = false
+        rim.backgroundColor = .systemOrange
+        rim.layer.cornerRadius = 4
+        rim.isUserInteractionEnabled = false
+        ball.text = "🏀"
+        ball.font = .systemFont(ofSize: 56)
+        ball.textAlignment = .center
+        ball.isUserInteractionEnabled = false
+        court.addSubview(backboard)
+        court.addSubview(rim)
+        court.addSubview(ball)
 
-        let rule = UILabel()
-        rule.text = "Tap Shoot when the white line is in the green for 3 points, or the orange for 2. You get 5 shots and the bar gets faster."
-        rule.font = .systemFont(ofSize: 14)
-        rule.textColor = UIColor(white: 0.65, alpha: 1)
-        rule.numberOfLines = 0
-        rule.textAlignment = .center
+        hintLabel.text = "Flick the ball up toward the hoop. Score as many as you can in 30 seconds. The timer starts on your first shot, and the hoop starts moving once you're on a roll."
+        hintLabel.font = .systemFont(ofSize: 14)
+        hintLabel.textColor = UIColor(white: 1, alpha: 0.75)
+        hintLabel.numberOfLines = 0
+        hintLabel.textAlignment = .center
+        hintLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        let stack = UIStackView(arrangedSubviews: [infoLabel, resultLabel, track, shootButton, rule])
-        stack.axis = .vertical
-        stack.spacing = 20
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(stack)
+        content.addSubview(infoLabel)
+        content.addSubview(resultLabel)
+        content.addSubview(court)
+        content.addSubview(hintLabel)
+
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 8),
-            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            track.heightAnchor.constraint(equalToConstant: 50),
-            shootButton.heightAnchor.constraint(equalToConstant: 64)
+            infoLabel.topAnchor.constraint(equalTo: content.topAnchor),
+            infoLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            infoLabel.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+
+            resultLabel.topAnchor.constraint(equalTo: infoLabel.bottomAnchor, constant: 6),
+            resultLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            resultLabel.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+
+            court.topAnchor.constraint(equalTo: resultLabel.bottomAnchor, constant: 8),
+            court.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            court.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            court.bottomAnchor.constraint(equalTo: hintLabel.topAnchor, constant: -8),
+
+            hintLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            hintLabel.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            hintLabel.bottomAnchor.constraint(equalTo: content.bottomAnchor)
         ])
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        layoutBar()
+        guard court.bounds.width > 0 else { return }
+        if hoopX == 0 { hoopX = court.bounds.midX }
+        positionHoop()
+        if !flying {
+            ball.bounds = CGRect(x: 0, y: 0, width: 70, height: 70)
+            ball.center = ballStart
+        }
     }
 
-    private func layoutBar() {
-        let width = track.bounds.width
-        let height = track.bounds.height
-        goodZone.frame = CGRect(x: width * 0.36, y: 0, width: width * 0.28, height: height)
-        perfectZone.frame = CGRect(x: width * 0.46, y: 0, width: width * 0.08, height: height)
-        marker.frame = CGRect(x: width * CGFloat(position) - 4, y: -6, width: 8, height: height + 12)
+    private func positionHoop() {
+        backboard.frame = CGRect(x: hoopX - 50, y: 24, width: 100, height: 70)
+        rim.frame = CGRect(x: hoopX - 30, y: 94, width: 60, height: 8)
     }
 
     override func tick(_ time: CFTimeInterval) {
-        let speed = 0.7 + 0.2 * Double(shots)
-        let phase = (time * speed).truncatingRemainder(dividingBy: 2)
-        position = phase < 1 ? phase : 2 - phase
-        layoutBar()
+        if total >= 6 && court.bounds.width > 0 {
+            hoopX = court.bounds.midX + CGFloat(sin(time * 1.1)) * court.bounds.width * 0.25
+            positionHoop()
+        }
+        guard let start = playStart else { return }
+
+        let left = gameLength - (CACurrentMediaTime() - start)
+        let beat = myNumber == 2 ? "  •  Beat \(state.aux[0])!" : ""
+        infoLabel.text = "⏱ \(Int(ceil(max(left, 0))))s  •  Score \(total)\(beat)"
+        if left <= 0 {
+            timeUp = true
+            if !flying { endGame() }
+        }
+    }
+
+    private func endGame() {
+        guard !ended else { return }
+        ended = true
+        finish(score: total)
     }
 
     override func refresh() {
         let playing = isMyTurn
-        shootButton.isHidden = !playing
-        marker.isHidden = !playing
+        ball.isHidden = !playing
+        hintLabel.isHidden = !playing
 
-        if playing {
+        if !playing {
+            if state.winner != 0 || moveSent {
+                infoLabel.text = scoreSummary(mine: state.aux[myNumber - 1])
+            } else {
+                infoLabel.text = "Your friend is playing…"
+            }
+        } else if playStart == nil {
             let beat = myNumber == 2 ? "  •  Beat \(state.aux[0])!" : ""
-            infoLabel.text = "Shot \(min(shots + 1, 5)) of 5  •  Score \(total)\(beat)"
-        } else if state.winner != 0 || moveSent {
-            infoLabel.text = scoreSummary(mine: state.aux[myNumber - 1])
-        } else {
-            infoLabel.text = "Your friend is shooting…"
+            infoLabel.text = "\(Int(gameLength))s  •  Flick the ball to start!\(beat)"
         }
         super.refresh()
     }
 
-    @objc private func shoot() {
-        guard isMyTurn, shots < 5 else { return }
+    private func flicked(from start: CGPoint, to end: CGPoint, time: TimeInterval) {
+        guard isMyTurn, !flying, !ended, !timeUp else { return }
+        let dx = end.x - start.x
+        let dy = end.y - start.y
+        guard dy < -40 else { return }
 
-        let distance = abs(position - 0.5)
+        if playStart == nil { playStart = CACurrentMediaTime() }
+
+        let width = court.bounds.width
+        let height = court.bounds.height
+        let origin = ballStart
+        let hoop = CGPoint(x: hoopX, y: 98)
+
+        // A good shot points at the hoop and isn't too soft or too wild.
+        let idealRatio = (hoop.x - origin.x) / (origin.y - hoop.y)
+        let ratio = dx / -dy
+        let aimError = abs(ratio - idealRatio)
+        let speed = (-dy / CGFloat(time)) / height
+
         var points = 0
-        resultLabel.text = "Miss 🧱"
-        if distance < 0.04 {
-            points = 3
-            resultLabel.text = "Swish! +3 🏀"
-        } else if distance < 0.14 {
+        var landing: CGPoint
+        if aimError < 0.18 && speed > 0.9 && speed < 4.0 {
             points = 2
-            resultLabel.text = "Bucket! +2 🏀"
-        }
-
-        shots += 1
-        total += points
-
-        if shots == 5 {
-            finish(score: total)
+            resultLabel.text = "Swish! +2"
+            landing = CGPoint(x: hoop.x, y: hoop.y + 14)
+        } else if aimError < 0.35 && speed > 0.6 && speed < 5.0 {
+            points = 1
+            resultLabel.text = "Off the glass! +1"
+            landing = CGPoint(x: hoop.x + (ratio - idealRatio) * 40, y: hoop.y + 8)
         } else {
-            refresh()
+            resultLabel.text = speed < 0.6 ? "Too weak!" : "Missed!"
+            let missX = origin.x + ratio * (origin.y - hoop.y)
+            landing = CGPoint(x: min(max(missX, 20), width - 20),
+                              y: speed < 0.6 ? hoop.y + 140 : max(hoop.y - 40, 10))
         }
+        total += points
+        animateShot(to: landing)
+    }
+
+    private func animateShot(to target: CGPoint) {
+        flying = true
+        let start = ball.center
+        let steps = 12
+
+        UIView.animateKeyframes(withDuration: 0.7, delay: 0, options: [.calculationModeLinear], animations: {
+            for step in 1...steps {
+                let t = CGFloat(step) / CGFloat(steps)
+                let x = start.x + (target.x - start.x) * t
+                let y = start.y + (target.y - start.y) * t - sin(t * .pi) * 90
+                let scale = 1 - 0.45 * t
+                UIView.addKeyframe(withRelativeStartTime: Double(step - 1) / Double(steps),
+                                   relativeDuration: 1.0 / Double(steps)) {
+                    self.ball.center = CGPoint(x: x, y: y)
+                    self.ball.transform = CGAffineTransform(scaleX: scale, y: scale)
+                }
+            }
+        }, completion: { [weak self] _ in
+            guard let self = self else { return }
+            self.ball.transform = .identity
+            self.ball.center = self.ballStart
+            self.flying = false
+            if self.timeUp { self.endGame() }
+        })
     }
 }

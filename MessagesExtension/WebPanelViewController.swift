@@ -21,6 +21,7 @@ final class WebPanelViewController: UIViewController, WKNavigationDelegate, WKUI
     private let topBar = UIView()
     private let addressField = UITextField()
     private let toolbar = UIToolbar()
+    private let toolbarScroll = UIScrollView()
     private let progressView = UIProgressView(progressViewStyle: .bar)
 
     private var backItem: UIBarButtonItem!
@@ -236,7 +237,7 @@ final class WebPanelViewController: UIViewController, WKNavigationDelegate, WKUI
         progressView.trackTintColor = .clear
         progressView.isHidden = true
 
-        [topBar, webView, toolbar, progressView].forEach {
+        [topBar, webView, toolbarScroll, progressView].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview($0)
         }
@@ -255,11 +256,32 @@ final class WebPanelViewController: UIViewController, WKNavigationDelegate, WKUI
             webView.topAnchor.constraint(equalTo: topBar.bottomAnchor),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            webView.bottomAnchor.constraint(equalTo: toolbar.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: toolbarScroll.topAnchor),
 
-            toolbar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            toolbar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            toolbar.bottomAnchor.constraint(equalTo: guide.bottomAnchor)
+            toolbarScroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            toolbarScroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            toolbarScroll.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
+            toolbarScroll.heightAnchor.constraint(equalToConstant: 49)
+        ])
+
+        // The bottom bar scrolls sideways, so every button can be reached on a small screen.
+        toolbarScroll.showsHorizontalScrollIndicator = false
+        toolbarScroll.alwaysBounceHorizontal = true
+        toolbarScroll.backgroundColor = background
+        toolbar.translatesAutoresizingMaskIntoConstraints = false
+        toolbarScroll.addSubview(toolbar)
+
+        let fitWidth = toolbar.widthAnchor.constraint(equalTo: toolbarScroll.frameLayoutGuide.widthAnchor)
+        fitWidth.priority = UILayoutPriority(250)
+        NSLayoutConstraint.activate([
+            toolbar.topAnchor.constraint(equalTo: toolbarScroll.contentLayoutGuide.topAnchor),
+            toolbar.bottomAnchor.constraint(equalTo: toolbarScroll.contentLayoutGuide.bottomAnchor),
+            toolbar.leadingAnchor.constraint(equalTo: toolbarScroll.contentLayoutGuide.leadingAnchor),
+            toolbar.trailingAnchor.constraint(equalTo: toolbarScroll.contentLayoutGuide.trailingAnchor),
+            toolbar.heightAnchor.constraint(equalTo: toolbarScroll.frameLayoutGuide.heightAnchor),
+            toolbar.widthAnchor.constraint(greaterThanOrEqualTo: toolbarScroll.frameLayoutGuide.widthAnchor),
+            toolbar.widthAnchor.constraint(greaterThanOrEqualToConstant: 7 * 62 + 20),
+            fitWidth
         ])
     }
 

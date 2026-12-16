@@ -16,6 +16,7 @@ enum GameKind: String, CaseIterable {
     case darts = "drt"
     case basketball = "bsk"
     case filler = "fil"
+    case archery = "arc"
 
     var title: String {
         switch self {
@@ -33,6 +34,7 @@ enum GameKind: String, CaseIterable {
         case .darts: return "Darts"
         case .basketball: return "Basketball"
         case .filler: return "Filler"
+        case .archery: return "Archery"
         }
     }
 
@@ -49,9 +51,10 @@ enum GameKind: String, CaseIterable {
         case .mancala: return "Sow seeds and fill your store"
         case .checkers: return "Jump your friend's pieces"
         case .dotsBoxes: return "Draw lines and close the most boxes"
-        case .darts: return "Throw 3 darts, highest score wins"
-        case .basketball: return "Time your 5 shots, highest score wins"
+        case .darts: return "Aim and throw 3 darts on a real dartboard"
+        case .basketball: return "Flick the ball, score as many as you can in 30 seconds"
         case .filler: return "Grow your color and take over the board"
+        case .archery: return "Aim through the wind, 5 arrows"
         }
     }
 
@@ -71,6 +74,7 @@ enum GameKind: String, CaseIterable {
         case .darts: return "target"
         case .basketball: return "basketball.fill"
         case .filler: return "paintpalette.fill"
+        case .archery: return "scope"
         }
     }
 
@@ -90,6 +94,31 @@ enum GameKind: String, CaseIterable {
         case .darts: return "🎯"
         case .basketball: return "🏀"
         case .filler: return "🎨"
+        case .archery: return "🏹"
+        }
+    }
+
+    /// Each game has its own color, like the tiles in a game picker.
+    var themeColor: UIColor {
+        func c(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> UIColor {
+            return UIColor(red: r, green: g, blue: b, alpha: 1)
+        }
+        switch self {
+        case .ticTacToe: return c(0.13, 0.45, 0.5)
+        case .connectFour: return c(0.12, 0.25, 0.6)
+        case .gomoku: return c(0.5, 0.35, 0.2)
+        case .reversi: return c(0.08, 0.4, 0.22)
+        case .rockPaperScissors: return c(0.45, 0.22, 0.6)
+        case .sticks: return c(0.45, 0.3, 0.18)
+        case .pig: return c(0.8, 0.35, 0.5)
+        case .memory: return c(0.85, 0.45, 0.1)
+        case .mancala: return c(0.5, 0.25, 0.15)
+        case .checkers: return c(0.6, 0.15, 0.15)
+        case .dotsBoxes: return c(0.15, 0.2, 0.45)
+        case .darts: return c(0.1, 0.35, 0.2)
+        case .basketball: return c(0.85, 0.4, 0.1)
+        case .filler: return c(0.25, 0.25, 0.6)
+        case .archery: return c(0.2, 0.45, 0.15)
         }
     }
 
@@ -148,7 +177,7 @@ enum GameKind: String, CaseIterable {
         case .memory: return 16
         case .checkers: return 1
         case .dotsBoxes: return 16
-        case .darts, .basketball: return 2
+        case .darts, .basketball, .archery: return 2
         case .filler: return 56
         case .rockPaperScissors: return 6
         case .sticks: return 1
@@ -610,7 +639,7 @@ struct GameState {
     // aux: [score 1, score 2]
 
     mutating func submitScore(_ score: Int) -> Bool {
-        guard kind == .darts || kind == .basketball, winner == 0 else { return false }
+        guard kind == .darts || kind == .basketball || kind == .archery, winner == 0 else { return false }
         if turn == 1 {
             aux[0] = score
             turn = 2
@@ -821,7 +850,7 @@ struct GameState {
         case .memory: return "Pairs \(memoryPairs(for: 1)) - \(memoryPairs(for: 2))"
         case .mancala: return "Stores \(board[6]) - \(board[13])"
         case .dotsBoxes: return "Boxes \(aux.filter { $0 == 1 }.count) - \(aux.filter { $0 == 2 }.count)"
-        case .darts, .basketball: return winner == 0 ? "Beat the score!" : "Score \(aux[0]) - \(aux[1])"
+        case .darts, .basketball, .archery: return winner == 0 ? "Beat the score!" : "Score \(aux[0]) - \(aux[1])"
         default: return ""
         }
     }
