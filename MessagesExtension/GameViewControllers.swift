@@ -132,6 +132,20 @@ func makeGameViewController(state: GameState, localID: String, session: MSSessio
         return DartsViewController(state: state, localID: localID, session: session, host: host)
     case .archery:
         return ArcheryViewController(state: state, localID: localID, session: session, host: host)
+    case .eightBall:
+        return PoolViewController(state: state, localID: localID, session: session, host: host)
+    case .miniGolf:
+        return MiniGolfViewController(state: state, localID: localID, session: session, host: host)
+    case .cupPong:
+        return CupPongViewController(state: state, localID: localID, session: session, host: host)
+    case .chess:
+        return ChessViewController(state: state, localID: localID, session: session, host: host)
+    case .seaBattle:
+        return SeaBattleViewController(state: state, localID: localID, session: session, host: host)
+    case .wordHunt:
+        return WordHuntViewController(state: state, localID: localID, session: session, host: host)
+    case .anagrams:
+        return AnagramsViewController(state: state, localID: localID, session: session, host: host)
     case .basketball:
         return BasketballViewController(state: state, localID: localID, session: session, host: host)
     case .filler:

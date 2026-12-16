@@ -14,7 +14,7 @@ Tap the music note. It opens the Spotify web player with Home, Search and Librar
 
 ## Games
 
-Tap the game controller. Fifteen games, played turn by turn like GamePigeon: Tic-Tac-Toe, Connect Four, Five in a Row, Reversi, Checkers, Dots and Boxes, Filler, Darts, Archery, Basketball, Rock Paper Scissors, Sticks, Pig, Memory Match and Mancala. Your move sends to the chat automatically, and your friend taps the bubble to play theirs.
+Tap the game controller. Twenty-two games, played turn by turn like GamePigeon: Tic-Tac-Toe, Connect Four, Five in a Row, Reversi, Checkers, Dots and Boxes, Filler, Darts, Archery, Basketball, Rock Paper Scissors, Sticks, Pig, Memory Match and Mancala, 8 Ball, Mini Golf, Cup Pong, Chess, Sea Battle, Word Hunt and Anagrams. Your move sends to the chat automatically, and your friend taps the bubble to play theirs.
 
 ## Build
 

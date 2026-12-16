@@ -17,6 +17,13 @@ enum GameKind: String, CaseIterable {
     case basketball = "bsk"
     case filler = "fil"
     case archery = "arc"
+    case eightBall = "8bl"
+    case miniGolf = "mgf"
+    case cupPong = "cpg"
+    case chess = "chs"
+    case seaBattle = "sea"
+    case wordHunt = "wdh"
+    case anagrams = "ana"
 
     var title: String {
         switch self {
@@ -35,6 +42,13 @@ enum GameKind: String, CaseIterable {
         case .basketball: return "Basketball"
         case .filler: return "Filler"
         case .archery: return "Archery"
+        case .eightBall: return "8 Ball"
+        case .miniGolf: return "Mini Golf"
+        case .cupPong: return "Cup Pong"
+        case .chess: return "Chess"
+        case .seaBattle: return "Sea Battle"
+        case .wordHunt: return "Word Hunt"
+        case .anagrams: return "Anagrams"
         }
     }
 
@@ -55,6 +69,13 @@ enum GameKind: String, CaseIterable {
         case .basketball: return "Flick the ball, score as many as you can in 30 seconds"
         case .filler: return "Grow your color and take over the board"
         case .archery: return "Aim through the wind, 5 arrows"
+        case .eightBall: return "Pot your group, then sink the 8"
+        case .miniGolf: return "3 holes, fewest strokes wins"
+        case .cupPong: return "Flick balls into your friend's cups"
+        case .chess: return "Checkmate your friend's king"
+        case .seaBattle: return "Find and sink their fleet"
+        case .wordHunt: return "Swipe letters to make words"
+        case .anagrams: return "Make words from 6 letters"
         }
     }
 
@@ -75,6 +96,13 @@ enum GameKind: String, CaseIterable {
         case .basketball: return "basketball.fill"
         case .filler: return "paintpalette.fill"
         case .archery: return "scope"
+        case .eightBall: return "8.circle.fill"
+        case .miniGolf: return "flag.fill"
+        case .cupPong: return "cup.and.saucer.fill"
+        case .chess: return "crown.fill"
+        case .seaBattle: return "water.waves"
+        case .wordHunt: return "textformat.abc"
+        case .anagrams: return "textformat"
         }
     }
 
@@ -95,6 +123,13 @@ enum GameKind: String, CaseIterable {
         case .basketball: return "🏀"
         case .filler: return "🎨"
         case .archery: return "🏹"
+        case .eightBall: return "🎱"
+        case .miniGolf: return "⛳️"
+        case .cupPong: return "🥤"
+        case .chess: return "♟️"
+        case .seaBattle: return "🚢"
+        case .wordHunt: return "🔤"
+        case .anagrams: return "🔠"
         }
     }
 
@@ -119,6 +154,21 @@ enum GameKind: String, CaseIterable {
         case .basketball: return c(0.85, 0.4, 0.1)
         case .filler: return c(0.25, 0.25, 0.6)
         case .archery: return c(0.2, 0.45, 0.15)
+        case .eightBall: return c(0.05, 0.35, 0.25)
+        case .miniGolf: return c(0.2, 0.55, 0.25)
+        case .cupPong: return c(0.7, 0.15, 0.15)
+        case .chess: return c(0.35, 0.25, 0.15)
+        case .seaBattle: return c(0.1, 0.3, 0.55)
+        case .wordHunt: return c(0.8, 0.55, 0.1)
+        case .anagrams: return c(0.55, 0.3, 0.65)
+        }
+    }
+
+    /// Games where each person plays alone and the scores are compared at the end.
+    var isScoreAttack: Bool {
+        switch self {
+        case .darts, .basketball, .archery, .miniGolf, .wordHunt, .anagrams: return true
+        default: return false
         }
     }
 
@@ -168,6 +218,12 @@ enum GameKind: String, CaseIterable {
         case .memory: return 16
         case .mancala: return 14
         case .dotsBoxes: return 40
+        case .eightBall: return 32
+        case .chess: return 64
+        case .seaBattle: return 128
+        case .wordHunt: return 16
+        case .anagrams: return 6
+        case .cupPong: return 20
         default: return rows * cols
         }
     }
@@ -177,7 +233,10 @@ enum GameKind: String, CaseIterable {
         case .memory: return 16
         case .checkers: return 1
         case .dotsBoxes: return 16
-        case .darts, .basketball, .archery: return 2
+        case .darts, .basketball, .archery, .miniGolf, .wordHunt, .anagrams: return 2
+        case .eightBall: return 2
+        case .chess: return 7
+        case .seaBattle: return 128
         case .filler: return 56
         case .rockPaperScissors: return 6
         case .sticks: return 1
@@ -242,6 +301,18 @@ struct GameState {
             } while board[49] == board[6]
             aux[49] = 1                     // player 1 starts bottom left
             aux[6] = 2                      // player 2 starts top right
+        case .eightBall:
+            board = GameState.newPoolBoard()
+        case .chess:
+            board = GameState.chessStartBoard()
+        case .seaBattle:
+            board = GameState.randomFleet() + GameState.randomFleet()
+        case .wordHunt:
+            board = GameState.randomLetters()
+        case .anagrams:
+            board = GameState.randomAnagramLetters()
+        case .cupPong:
+            board = Array(repeating: 1, count: 20)
         default:
             break
         }
@@ -639,13 +710,14 @@ struct GameState {
     // aux: [score 1, score 2]
 
     mutating func submitScore(_ score: Int) -> Bool {
-        guard kind == .darts || kind == .basketball || kind == .archery, winner == 0 else { return false }
+        guard kind.isScoreAttack, winner == 0 else { return false }
         if turn == 1 {
             aux[0] = score
             turn = 2
         } else {
             aux[1] = score
-            winner = aux[0] == aux[1] ? 3 : (aux[0] > aux[1] ? 1 : 2)
+            let firstIsBetter = kind == .miniGolf ? aux[0] < aux[1] : aux[0] > aux[1]
+            winner = aux[0] == aux[1] ? 3 : (firstIsBetter ? 1 : 2)
         }
         return true
     }
@@ -850,7 +922,7 @@ struct GameState {
         case .memory: return "Pairs \(memoryPairs(for: 1)) - \(memoryPairs(for: 2))"
         case .mancala: return "Stores \(board[6]) - \(board[13])"
         case .dotsBoxes: return "Boxes \(aux.filter { $0 == 1 }.count) - \(aux.filter { $0 == 2 }.count)"
-        case .darts, .basketball, .archery: return winner == 0 ? "Beat the score!" : "Score \(aux[0]) - \(aux[1])"
+        case .darts, .basketball, .archery, .miniGolf, .wordHunt, .anagrams: return winner == 0 ? "Beat the score!" : "Score \(aux[0]) - \(aux[1])"
         default: return ""
         }
     }
