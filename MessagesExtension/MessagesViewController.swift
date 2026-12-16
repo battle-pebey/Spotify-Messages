@@ -83,10 +83,10 @@ final class MessagesViewController: MSMessagesAppViewController, PanelHost {
     private func openGame(from message: MSMessage) {
         guard let url = message.url, let state = GameState(url: url) else { return }
         loadViewIfNeeded()
-        let board = GameViewController(state: state,
-                                       localID: localParticipantID ?? "",
-                                       session: message.session,
-                                       host: self)
+        let board = makeGameViewController(state: state,
+                                           localID: localParticipantID ?? "",
+                                           session: message.session,
+                                           host: self)
         gamesNav.setViewControllers([gamesMenu, board], animated: false)
         show(gamesNav)
     }
@@ -107,7 +107,7 @@ final class MessagesViewController: MSMessagesAppViewController, PanelHost {
             return
         }
         let state = GameState.new(kind: kind, creator: id)
-        let board = GameViewController(state: state, localID: id, session: nil, host: self)
+        let board = makeGameViewController(state: state, localID: id, session: nil, host: self)
         gamesNav.setViewControllers([gamesMenu, board], animated: true)
         show(gamesNav)
     }
@@ -129,17 +129,28 @@ final class MessagesViewController: MSMessagesAppViewController, PanelHost {
         }
     }
 
+    /// Sends a game move straight to the chat. If Messages won't allow that, it's put in the message box instead.
     func send(_ message: MSMessage) {
         guard let conversation = activeConversation else {
             showAlert("Open this from inside a conversation to send your move.")
             return
         }
-        conversation.insert(message) { [weak self] error in
+        conversation.send(message) { [weak self] error in
             DispatchQueue.main.async {
-                if let error = error {
-                    self?.showAlert("Couldn't add your move: \(error.localizedDescription)")
-                } else {
-                    self?.requestPresentationStyle(.compact)
+                guard let self = self else { return }
+                if error == nil {
+                    self.requestPresentationStyle(.compact)
+                    return
+                }
+                // Fall back to adding it to the message box so the move isn't lost.
+                conversation.insert(message) { insertError in
+                    DispatchQueue.main.async {
+                        if let insertError = insertError {
+                            self.showAlert("Couldn't send your move: \(insertError.localizedDescription)")
+                        } else {
+                            self.requestPresentationStyle(.compact)
+                        }
+                    }
                 }
             }
         }

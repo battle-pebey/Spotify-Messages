@@ -19,17 +19,19 @@ struct SetupView: View {
             Color(red: 0.07, green: 0.07, blue: 0.07).ignoresSafeArea()
 
             VStack(alignment: .leading, spacing: 20) {
-                Image(systemName: "globe")
-                    .font(.system(size: 44))
-                    .foregroundColor(green)
+                Image("Logo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 140)
+                    .frame(maxWidth: .infinity)
 
-                Text("Browser, Spotify and Games")
+                Text("G & J's Web & Games")
                     .font(.largeTitle.bold())
                     .foregroundColor(.white)
 
                 VStack(alignment: .leading, spacing: 14) {
                     step(1, "Open Messages and start or open a chat.")
-                    step(2, "Tap + next to the message box, then More, then Web & Games.")
+                    step(2, "Tap + next to the message box, then More, then G & J's Web & Games.")
                     step(3, "Browse the web right in the chat. Type a website or a search at the top.")
                     step(4, "Tap the music note for Spotify, or the game controller to start a game with your friend.")
                     step(5, "Tap the share button to put the page you're on into the chat.")

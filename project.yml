@@ -16,13 +16,14 @@ targets:
     info:
       path: App-Info.plist
       properties:
-        CFBundleDisplayName: Web & Games
+        CFBundleDisplayName: "G & J's Web & Games"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.custom.spotifyimessage
       GENERATE_INFOPLIST_FILE: YES
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     dependencies:
       - target: MessagesExtension
 
@@ -35,3 +36,4 @@ targets:
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.custom.spotifyimessage.MessagesExtension
       INFOPLIST_FILE: MessagesExtension/Info.plist
+      ASSETCATALOG_COMPILER_APPICON_NAME: "iMessage App Icon"
